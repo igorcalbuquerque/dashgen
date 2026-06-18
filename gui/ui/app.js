@@ -9,7 +9,7 @@ const el = (id) => document.getElementById(id);
 // ----- i18n -----
 const I18N = {
   "pt-br": {
-    sub: "CSV → dashboard HTML, via agente de IA.",
+    sub: "CSV/planilha → dashboard HTML, via agente de IA.",
     provedor_label: "Provedor",
     usar_browser: "Entrar pelo navegador (Anthropic, via <code>ant auth login</code>)",
     login_btn: "Entrar no navegador…",
@@ -21,8 +21,9 @@ const I18N = {
     remover: "Remover",
     modelo_label: "Modelo (opcional)",
     modelo_ph: "padrão do provedor",
-    csv_label: "Arquivo CSV",
+    csv_label: "Arquivo de dados",
     csv_ph: "nenhum arquivo escolhido",
+    filtro_dados: "Dados (CSV ou planilha)",
     escolher: "Escolher…",
     gerar: "Gerar dashboard",
     gerando: "Gerando…",
@@ -30,7 +31,7 @@ const I18N = {
     abrir: "Abrir no navegador",
     iniciando: "Iniciando…",
     salvo_em: "Salvo em: ",
-    escolha_csv: "Escolha um arquivo CSV.",
+    escolha_csv: "Escolha um arquivo CSV ou planilha.",
     login_verificando: "verificando…",
     login_logado: "✓ já logado",
     login_nao: "não logado — clique para entrar",
@@ -41,7 +42,7 @@ const I18N = {
     salvar_erro: "não consegui salvar a chave: ",
   },
   en: {
-    sub: "CSV → HTML dashboard, via an AI agent.",
+    sub: "CSV/spreadsheet → HTML dashboard, via an AI agent.",
     provedor_label: "Provider",
     usar_browser: "Sign in via browser (Anthropic, via <code>ant auth login</code>)",
     login_btn: "Sign in via browser…",
@@ -53,8 +54,9 @@ const I18N = {
     remover: "Remove",
     modelo_label: "Model (optional)",
     modelo_ph: "provider default",
-    csv_label: "CSV file",
+    csv_label: "Data file",
     csv_ph: "no file selected",
+    filtro_dados: "Data (CSV or spreadsheet)",
     escolher: "Choose…",
     gerar: "Generate dashboard",
     gerando: "Generating…",
@@ -62,7 +64,7 @@ const I18N = {
     abrir: "Open in browser",
     iniciando: "Starting…",
     salvo_em: "Saved to: ",
-    escolha_csv: "Choose a CSV file.",
+    escolha_csv: "Choose a CSV or spreadsheet file.",
     login_verificando: "checking…",
     login_logado: "✓ already signed in",
     login_nao: "not signed in — click to sign in",
@@ -211,7 +213,12 @@ async function detectar() {
 botaoEscolher.addEventListener("click", async () => {
   const escolhido = await dialog.open({
     multiple: false,
-    filters: [{ name: "CSV", extensions: ["csv"] }],
+    filters: [
+      {
+        name: t("filtro_dados"),
+        extensions: ["csv", "xls", "xlsx", "xlsm", "xlsb", "ods"],
+      },
+    ],
   });
   if (typeof escolhido === "string") csv.value = escolhido;
 });

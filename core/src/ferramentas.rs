@@ -1,9 +1,11 @@
-//! As duas ferramentas do agente: `analisar_csv` e `salvar_dashboard`.
+//! As duas ferramentas do agente: `analisar_dados` e `salvar_dashboard`.
 //!
-//! O parsing de CSV é feito só com a `std` (split por linha/vírgula), como pede
-//! a regra de dependências mínimas. A inferência de tipo de cada coluna é o que
-//! permite ao agente **decidir** os gráficos — ela não escolhe gráfico nenhum,
-//! só descreve os dados; a decisão emerge no modelo a partir desses tipos.
+//! `analisar_dados` aceita CSV (parseado só com a `std`) e planilhas Excel/ODS
+//! (`.xls`/`.xlsx`/..., via `calamine`). Ambos os caminhos produzem a **mesma**
+//! tabela neutra `(nomes, colunas)`, e daí pra frente a lógica é uma só: a
+//! inferência de tipo de cada coluna é o que permite ao agente **decidir** os
+//! gráficos — ela não escolhe gráfico nenhum, só descreve os dados; a decisão
+//! emerge no modelo a partir desses tipos.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -61,7 +63,7 @@ impl ResultadoFerramenta {
 // ----- Inputs tipados por ferramenta (parseados a partir do `input` Value) -----
 
 #[derive(Deserialize)]
-struct EntradaAnalisarCsv {
+struct EntradaAnalisar {
     caminho: String,
 }
 
@@ -70,12 +72,19 @@ struct EntradaSalvarDashboard {
     html: String,
 }
 
-// ----- Metadados retornados por `analisar_csv` (serializados como JSON) -----
+// ----- Metadados retornados por `analisar_dados` (serializados como JSON) -----
 
 #[derive(Serialize)]
-struct MetadadosCsv {
+struct MetadadosTabela {
     arquivo: String,
     linhas: usize,
+    /// Os nomes das colunas (o cabeçalho), na ordem. Deixa explícito para o
+    /// agente o que é cabeçalho vs. o que são dados (ver `amostra`).
+    cabecalho: Vec<String>,
+    /// As primeiras linhas de DADOS (sem o cabeçalho), cada uma alinhada a
+    /// `cabecalho`. Serve para o agente entender o significado de cada coluna e
+    /// escrever insights ancorados — não para plotar (gráficos vêm das agregações).
+    amostra: Vec<Vec<String>>,
     colunas: Vec<ColunaMeta>,
     /// Séries data × numérica (soma por data), prontas para gráfico de linha.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -153,20 +162,23 @@ struct PontoSerie {
 pub fn definicoes() -> Vec<DefinicaoFerramenta> {
     vec![
         DefinicaoFerramenta {
-            nome: "analisar_csv".to_string(),
-            descricao: "Lê um arquivo CSV local e retorna metadados + agregações reais \
-                prontas para plotar: tipo de cada coluna (numerica/categorica/data/texto), \
-                nº de linhas, nulos; para numéricas min/max/média e um `histograma` em \
-                faixas; para categóricas `top_categorias` com contagem; para datas \
-                início/fim; e `series_temporais` (soma de cada numérica por data). Use \
-                SEMPRE primeiro e plote SOMENTE esses números — não invente dados."
+            nome: "analisar_dados".to_string(),
+            descricao: "Lê um arquivo local de dados — CSV ou planilha Excel/ODS \
+                (.xls, .xlsx, .xlsm, .xlsb, .ods; usa a primeira aba) — e retorna \
+                metadados + agregações reais prontas para plotar: tipo de cada coluna \
+                (numerica/categorica/data/texto), nº de linhas, nulos; para numéricas \
+                min/max/média e um `histograma` em faixas; para categóricas \
+                `top_categorias` com contagem; para datas início/fim; e \
+                `series_temporais` (soma de cada numérica por data). Use SEMPRE primeiro \
+                e plote SOMENTE esses números — não invente dados."
                 .to_string(),
             schema: json!({
                 "type": "object",
                 "properties": {
                     "caminho": {
                         "type": "string",
-                        "description": "Caminho do arquivo CSV no disco local."
+                        "description": "Caminho do arquivo no disco local (CSV ou planilha \
+                            .xls/.xlsx/.ods)."
                     }
                 },
                 "required": ["caminho"]
@@ -197,9 +209,11 @@ pub fn definicoes() -> Vec<DefinicaoFerramenta> {
 /// Dispatcher: roteia pelo nome da ferramenta pedido pelo modelo.
 pub fn executar(nome: &str, input: &serde_json::Value, ctx: &Contexto) -> ResultadoFerramenta {
     match nome {
-        "analisar_csv" => match serde_json::from_value::<EntradaAnalisarCsv>(input.clone()) {
-            Ok(e) => analisar_csv(&e.caminho),
-            Err(err) => ResultadoFerramenta::falha(format!("input inválido para analisar_csv: {err}")),
+        "analisar_dados" => match serde_json::from_value::<EntradaAnalisar>(input.clone()) {
+            Ok(e) => analisar_dados(&e.caminho),
+            Err(err) => {
+                ResultadoFerramenta::falha(format!("input inválido para analisar_dados: {err}"))
+            }
         },
         "salvar_dashboard" => {
             match serde_json::from_value::<EntradaSalvarDashboard>(input.clone()) {
@@ -213,23 +227,48 @@ pub fn executar(nome: &str, input: &serde_json::Value, ctx: &Contexto) -> Result
     }
 }
 
-// ----- analisar_csv -----
+// ----- analisar_dados -----
 
-/// Lê o CSV e devolve os metadados como JSON (string).
-fn analisar_csv(caminho: &str) -> ResultadoFerramenta {
-    let texto = match std::fs::read_to_string(caminho) {
-        Ok(t) => t,
-        Err(e) => {
-            return ResultadoFerramenta::falha(format!(
-                "não foi possível ler o CSV em '{caminho}': {e}"
-            ))
+/// Tabela neutra produzida por qualquer leitor: nomes das colunas + as células
+/// de cada coluna (já como texto). É a fronteira entre "ler o arquivo" e
+/// "analisar os dados".
+type Tabela = (Vec<String>, Vec<Vec<String>>);
+
+/// Formato do arquivo de entrada, deduzido pela extensão.
+enum Formato {
+    Csv,
+    Planilha,
+}
+
+impl Formato {
+    /// CSV é o default; só as extensões de planilha conhecidas pelo `calamine`
+    /// caem em `Planilha`.
+    fn detectar(caminho: &str) -> Self {
+        let ext = Path::new(caminho)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        match ext.as_str() {
+            "xls" | "xlsx" | "xlsm" | "xlsb" | "ods" => Formato::Planilha,
+            _ => Formato::Csv,
         }
+    }
+}
+
+/// Lê o arquivo (CSV ou planilha), monta os metadados e os devolve como JSON.
+fn analisar_dados(caminho: &str) -> ResultadoFerramenta {
+    let tabela = match Formato::detectar(caminho) {
+        Formato::Csv => ler_csv(caminho),
+        Formato::Planilha => ler_planilha(caminho),
     };
 
-    let meta = match analisar_texto_csv(caminho, &texto) {
-        Ok(m) => m,
+    let (nomes, colunas) = match tabela {
+        Ok(t) => t,
         Err(msg) => return ResultadoFerramenta::falha(msg),
     };
+
+    let meta = montar_metadados(caminho, nomes, colunas);
 
     match serde_json::to_string_pretty(&meta) {
         Ok(json) => ResultadoFerramenta::ok(json),
@@ -237,24 +276,117 @@ fn analisar_csv(caminho: &str) -> ResultadoFerramenta {
     }
 }
 
-/// Núcleo testável: do texto do CSV para os metadados (sem I/O).
-fn analisar_texto_csv(arquivo: &str, texto: &str) -> Result<MetadadosCsv, String> {
+/// Lê um CSV do disco e o reduz à tabela neutra `(nomes, colunas)`.
+fn ler_csv(caminho: &str) -> Result<Tabela, String> {
+    let texto = std::fs::read_to_string(caminho)
+        .map_err(|e| format!("não foi possível ler o CSV em '{caminho}': {e}"))?;
+    tabela_de_csv(&texto)
+}
+
+/// Núcleo testável do CSV: do texto à tabela neutra (sem I/O).
+fn tabela_de_csv(texto: &str) -> Result<Tabela, String> {
     let mut linhas = texto.lines().filter(|l| !l.trim().is_empty());
 
     let cabecalho = linhas.next().ok_or_else(|| "CSV vazio".to_string())?;
     let nomes: Vec<String> = dividir_linha(cabecalho);
-    let n_colunas = nomes.len();
 
-    // Coleta as células por coluna.
-    let mut colunas: Vec<Vec<String>> = vec![Vec::new(); n_colunas];
-    let mut n_linhas = 0usize;
+    let mut colunas: Vec<Vec<String>> = vec![Vec::new(); nomes.len()];
     for linha in linhas {
         let celulas = dividir_linha(linha);
         for (i, coluna) in colunas.iter_mut().enumerate() {
             coluna.push(celulas.get(i).cloned().unwrap_or_default());
         }
-        n_linhas += 1;
     }
+
+    Ok((nomes, colunas))
+}
+
+/// Lê a primeira aba de uma planilha Excel/ODS e a reduz à tabela neutra.
+/// Cada célula vira texto pelo mesmo caminho do CSV — datas viram ISO e números
+/// viram dígitos —, então toda a inferência adiante é compartilhada.
+fn ler_planilha(caminho: &str) -> Result<Tabela, String> {
+    use calamine::{open_workbook_auto, Data, Reader};
+
+    let mut wb = open_workbook_auto(caminho)
+        .map_err(|e| format!("não foi possível abrir a planilha '{caminho}': {e}"))?;
+
+    let aba = wb
+        .sheet_names()
+        .first()
+        .cloned()
+        .ok_or_else(|| format!("a planilha '{caminho}' não tem nenhuma aba"))?;
+    let range = wb
+        .worksheet_range(&aba)
+        .map_err(|e| format!("não foi possível ler a aba '{aba}' de '{caminho}': {e}"))?;
+
+    // Planilhas reais costumam ter linhas em branco (ou de título) antes do
+    // cabeçalho — pula-as e toma a primeira linha não-vazia como cabeçalho.
+    let mut linhas = range
+        .rows()
+        .skip_while(|linha| linha.iter().all(|c| matches!(c, Data::Empty)));
+    let cabecalho = linhas
+        .next()
+        .ok_or_else(|| format!("a aba '{aba}' está vazia"))?;
+    let nomes: Vec<String> = cabecalho.iter().map(celula_para_texto).collect();
+
+    let mut colunas: Vec<Vec<String>> = vec![Vec::new(); nomes.len()];
+    for linha in linhas {
+        // Pula linhas totalmente vazias (comuns no fim de planilhas).
+        if linha.iter().all(|c| matches!(c, Data::Empty)) {
+            continue;
+        }
+        for (i, coluna) in colunas.iter_mut().enumerate() {
+            coluna.push(linha.get(i).map(celula_para_texto).unwrap_or_default());
+        }
+    }
+
+    Ok((nomes, colunas))
+}
+
+/// Converte uma célula da planilha em texto, normalizando datas para ISO
+/// (`YYYY-MM-DD`) — assim `normalizar_data`/`inferir_tipo` as reconhecem como
+/// o CSV faz. As demais variantes usam o `Display` do `calamine`.
+fn celula_para_texto(celula: &calamine::Data) -> String {
+    use calamine::Data;
+    match celula {
+        Data::Empty => String::new(),
+        // `NaiveDate` já imprime em ISO `YYYY-MM-DD` — o que `normalizar_data` espera.
+        Data::DateTime(dt) => dt
+            .as_datetime()
+            .map(|d| d.date().to_string())
+            .unwrap_or_else(|| dt.to_string()),
+        outro => outro.to_string().trim().to_string(),
+    }
+}
+
+/// Número de linhas de dados reais incluídas como amostra para o agente.
+const LINHAS_AMOSTRA: usize = 5;
+
+/// Descarta colunas inúteis: sem nome no cabeçalho ou inteiramente vazias —
+/// o "padding" típico de planilhas, que polui a análise e confunde o agente.
+fn limpar_tabela((nomes, colunas): Tabela) -> Tabela {
+    nomes
+        .into_iter()
+        .zip(colunas)
+        .filter(|(nome, col)| {
+            !nome.trim().is_empty() && col.iter().any(|v| !v.trim().is_empty())
+        })
+        .unzip()
+}
+
+/// Primeiras `LINHAS_AMOSTRA` linhas de dados, orientadas por linha (cada uma
+/// alinhada às colunas) — para o agente "ver" os dados, não para plotar.
+fn extrair_amostra(colunas: &[Vec<String>], n_linhas: usize) -> Vec<Vec<String>> {
+    (0..n_linhas.min(LINHAS_AMOSTRA))
+        .map(|r| colunas.iter().map(|c| c[r].clone()).collect())
+        .collect()
+}
+
+/// Núcleo compartilhado: da tabela neutra `(nomes, colunas)` aos metadados.
+/// Vale tanto para CSV quanto para planilha — é onde mora toda a inferência.
+fn montar_metadados(arquivo: &str, nomes: Vec<String>, colunas: Vec<Vec<String>>) -> MetadadosTabela {
+    let (nomes, colunas) = limpar_tabela((nomes, colunas));
+    let n_linhas = colunas.first().map_or(0, Vec::len);
 
     // Tipos inferidos uma vez (reusados para montar as séries temporais).
     let tipos: Vec<TipoColuna> = colunas
@@ -266,6 +398,7 @@ fn analisar_texto_csv(arquivo: &str, texto: &str) -> Result<MetadadosCsv, String
         .collect();
 
     let series_temporais = calcular_series(&nomes, &colunas, &tipos);
+    let amostra = extrair_amostra(&colunas, n_linhas);
 
     let colunas_meta = nomes
         .iter()
@@ -274,12 +407,14 @@ fn analisar_texto_csv(arquivo: &str, texto: &str) -> Result<MetadadosCsv, String
         .map(|(nome, valores)| descrever_coluna(nome, valores))
         .collect();
 
-    Ok(MetadadosCsv {
+    MetadadosTabela {
         arquivo: arquivo.to_string(),
         linhas: n_linhas,
+        cabecalho: nomes,
+        amostra,
         colunas: colunas_meta,
         series_temporais,
-    })
+    }
 }
 
 /// Séries data × numérica: para a primeira coluna de data, soma cada coluna
@@ -614,13 +749,19 @@ mod testes {
                        2024-01-01,Vestuário,Sul,80,4200.00\n\
                        2024-02-01,Eletrônicos,Sudeste,150,18250.75\n";
 
-    fn tipo_de<'a>(meta: &'a MetadadosCsv, nome: &str) -> &'a TipoColuna {
+    fn tipo_de<'a>(meta: &'a MetadadosTabela, nome: &str) -> &'a TipoColuna {
         &meta
             .colunas
             .iter()
             .find(|c| c.nome == nome)
             .expect("coluna existe")
             .tipo
+    }
+
+    /// Atalho de teste: do texto do CSV direto aos metadados (CSV + montagem).
+    fn analisar_texto_csv(arquivo: &str, texto: &str) -> Result<MetadadosTabela, String> {
+        let (nomes, colunas) = tabela_de_csv(texto)?;
+        Ok(montar_metadados(arquivo, nomes, colunas))
     }
 
     #[test]
@@ -632,6 +773,31 @@ mod testes {
         assert_eq!(tipo_de(&meta, "regiao"), &TipoColuna::Categorica);
         assert_eq!(tipo_de(&meta, "unidades"), &TipoColuna::Numerica);
         assert_eq!(tipo_de(&meta, "receita"), &TipoColuna::Numerica);
+    }
+
+    #[test]
+    fn expoe_cabecalho_e_amostra_de_dados() {
+        let meta = analisar_texto_csv("memoria.csv", CSV).expect("parse ok");
+        // O cabeçalho são os nomes das colunas, não dados.
+        assert_eq!(meta.cabecalho, ["data", "categoria", "regiao", "unidades", "receita"]);
+        // A amostra traz as linhas de DADOS reais (no máx. LINHAS_AMOSTRA), alinhadas.
+        assert_eq!(meta.amostra.len(), 3);
+        assert_eq!(meta.amostra[0], ["2024-01-01", "Eletrônicos", "Sudeste", "120", "15000.50"]);
+        // O cabeçalho nunca vaza para dentro da amostra.
+        assert!(!meta.amostra.contains(&meta.cabecalho));
+    }
+
+    #[test]
+    fn descarta_colunas_sem_nome_ou_vazias() {
+        // Coluna sem nome no cabeçalho e coluna nomeada porém toda vazia (padding
+        // típico de planilha) devem sumir; as úteis permanecem.
+        let csv = "categoria,,vazia,unidades\n\
+                   A,lixo1,,10\n\
+                   B,lixo2,,20\n";
+        let meta = analisar_texto_csv("planilha.csv", csv).expect("parse ok");
+        assert_eq!(meta.cabecalho, ["categoria", "unidades"]);
+        assert_eq!(meta.colunas.len(), 2);
+        assert_eq!(meta.amostra[0], ["A", "10"]);
     }
 
     #[test]
@@ -682,6 +848,39 @@ mod testes {
                    03/2024,R$ 16 406\n";
         let meta = analisar_texto_csv("fin.csv", csv).expect("parse ok");
         assert_eq!(tipo_de(&meta, "valor"), &TipoColuna::Numerica);
+    }
+
+    #[test]
+    fn detecta_planilha_por_extensao() {
+        assert!(matches!(Formato::detectar("dados.xls"), Formato::Planilha));
+        assert!(matches!(Formato::detectar("/tmp/Dados.XLSX"), Formato::Planilha));
+        assert!(matches!(Formato::detectar("relatorio.ods"), Formato::Planilha));
+        // CSV é o default — inclusive sem extensão.
+        assert!(matches!(Formato::detectar("vendas.csv"), Formato::Csv));
+        assert!(matches!(Formato::detectar("vendas.txt"), Formato::Csv));
+        assert!(matches!(Formato::detectar("vendas"), Formato::Csv));
+    }
+
+    #[test]
+    fn celulas_de_planilha_viram_texto() {
+        use calamine::Data;
+        assert_eq!(celula_para_texto(&Data::Empty), "");
+        assert_eq!(celula_para_texto(&Data::String("  Sul ".into())), "Sul");
+        assert_eq!(celula_para_texto(&Data::Int(120)), "120");
+        // Excel guarda inteiros como float; não pode virar "120.0".
+        assert_eq!(celula_para_texto(&Data::Float(120.0)), "120");
+        assert_eq!(celula_para_texto(&Data::Float(15000.5)), "15000.5");
+    }
+
+    #[test]
+    fn data_de_planilha_vira_iso() {
+        use calamine::{Data, ExcelDateTime, ExcelDateTimeType};
+        // Serial 45292 (sistema 1900) = 2024-01-01; deve sair como ISO,
+        // para `normalizar_data`/`inferir_tipo` tratá-la como Data.
+        let celula = Data::DateTime(ExcelDateTime::new(45292.0, ExcelDateTimeType::DateTime, false));
+        let texto = celula_para_texto(&celula);
+        assert_eq!(texto, "2024-01-01");
+        assert_eq!(normalizar_data(&texto).as_deref(), Some("2024-01-01"));
     }
 
     #[test]
