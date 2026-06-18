@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use dashgen_core::agente;
 use dashgen_core::ferramentas::Contexto;
 use dashgen_core::provedores::{Credencial, Provedor, Selecao};
+use dashgen_core::tipos::Idioma;
 
 /// Configuração vinda do formulário da UI.
 #[derive(Deserialize)]
@@ -22,6 +23,7 @@ struct ConfigGeracao {
     credencial: CredencialIn,
     modelo: Option<String>,
     caminho_csv: String,
+    idioma: Option<String>,
 }
 
 /// Credencial vinda da UI (tagged):
@@ -158,8 +160,10 @@ async fn gerar(app: AppHandle, cfg: ConfigGeracao) -> Result<Saida, String> {
     let contexto = Contexto::novo(dir_saida);
 
     // Progresso ao vivo: cada linha vira um evento `progresso` para a UI.
+    let idioma = Idioma::de_codigo(cfg.idioma.as_deref().unwrap_or("pt-br"));
+
     let app_log = app.clone();
-    let resultado = agente::rodar(&provedor, &cfg.caminho_csv, &contexto, &mut |linha| {
+    let resultado = agente::rodar(&provedor, &cfg.caminho_csv, idioma, &contexto, &mut |linha| {
         let _ = app_log.emit("progresso", linha);
     })
     .await

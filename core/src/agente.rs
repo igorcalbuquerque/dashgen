@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use crate::erro::Erro;
 use crate::ferramentas::{self, Contexto};
 use crate::provedores::Provedor;
-use crate::tipos::{Mensagem, Passo, ResultadoChamada};
+use crate::tipos::{Idioma, Mensagem, Passo, ResultadoChamada};
 
 const MAX_ITERACOES: usize = 10;
 
@@ -56,10 +56,13 @@ pub struct Resultado {
 pub async fn rodar(
     provedor: &Provedor,
     caminho_csv: &str,
+    idioma: Idioma,
     contexto: &Contexto,
     log: &mut (dyn FnMut(String) + Send),
 ) -> Result<Resultado, Erro> {
     let ferramentas = ferramentas::definicoes();
+    // O idioma escolhido vira uma instrução no fim do system prompt.
+    let sistema = format!("{SYSTEM_PROMPT}\n\n{}", idioma.instrucao());
 
     let mut historico: Vec<Mensagem> = vec![Mensagem::Usuario {
         texto: format!(
@@ -71,7 +74,7 @@ pub async fn rodar(
     for _ in 0..MAX_ITERACOES {
         // O provedor monta o request no seu formato, envia, anexa o turno do
         // assistant ao `historico` e devolve o próximo passo.
-        let passo = provedor.turno(SYSTEM_PROMPT, &mut historico, &ferramentas).await?;
+        let passo = provedor.turno(&sistema, &mut historico, &ferramentas).await?;
 
         let chamadas = match passo {
             Passo::Final(texto) => {

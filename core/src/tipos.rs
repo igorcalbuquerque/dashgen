@@ -56,6 +56,33 @@ pub enum Passo {
     Chamadas(Vec<ChamadaFerramenta>),
 }
 
+/// Idioma do conteúdo gerado (título, rótulos, insights, resposta final).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Idioma {
+    PtBr,
+    En,
+}
+
+impl Idioma {
+    /// Instrução anexada ao system prompt para fixar o idioma da saída.
+    pub fn instrucao(self) -> &'static str {
+        match self {
+            Idioma::PtBr => "Escreva TODO o texto do dashboard (título, rótulos de eixos, \
+                legendas e a seção de Insights) e a sua resposta final em português do Brasil.",
+            Idioma::En => "Write ALL dashboard text (title, axis labels, legends and the \
+                Insights section) and your final answer in English.",
+        }
+    }
+
+    /// Converte um código (`pt-br`, `en`, ...) para o enum; default `PtBr`.
+    pub fn de_codigo(codigo: &str) -> Idioma {
+        match codigo.trim().to_lowercase().as_str() {
+            "en" | "en-us" | "en_us" | "english" | "ingles" | "inglês" => Idioma::En,
+            _ => Idioma::PtBr,
+        }
+    }
+}
+
 /// Contrato que todo provedor de LLM implementa.
 ///
 /// Adicionar um 4º provedor = implementar este trait + um braço no enum

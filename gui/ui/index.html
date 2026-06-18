@@ -8,14 +8,20 @@
   </head>
   <body>
     <header>
-      <h1>DashGen</h1>
-      <p class="sub">CSV → dashboard HTML, via agente de IA.</p>
+      <div>
+        <h1>DashGen</h1>
+        <p class="sub" data-i18n="sub">CSV → dashboard HTML, via agente de IA.</p>
+      </div>
+      <select id="idioma" aria-label="Idioma / Language">
+        <option value="pt-br">PT-BR</option>
+        <option value="en">EN</option>
+      </select>
     </header>
 
     <main>
       <section class="form">
         <label>
-          Provedor
+          <span data-i18n="provedor_label">Provedor</span>
           <select id="provedor">
             <option value="anthropic">Anthropic</option>
             <option value="openai">OpenAI</option>
@@ -25,43 +31,44 @@
 
         <label id="campo-browser" class="oculto chk">
           <input id="usar-browser" type="checkbox" />
-          Entrar pelo navegador (Anthropic, via <code>ant auth login</code>)
+          <span data-i18n="usar_browser">Entrar pelo navegador (Anthropic, via <code>ant auth login</code>)</span>
         </label>
 
         <div id="bloco-login" class="oculto linha">
-          <button id="login" type="button">Entrar no navegador…</button>
+          <button id="login" type="button" data-i18n="login_btn">Entrar no navegador…</button>
           <span id="login-status" class="op"></span>
         </div>
 
         <label id="campo-chave">
-          Chave de API <span class="op">(em branco = usar a salva / ambiente / .env)</span>
-          <input id="chave" type="password" placeholder="cole a chave, ou deixe em branco" />
+          <span data-i18n="chave_label">Chave de API</span>
+          <span class="op" data-i18n="chave_hint">(em branco = usar a salva / ambiente / .env)</span>
+          <input id="chave" type="password" data-i18n-ph="chave_ph" placeholder="cole a chave, ou deixe em branco" />
         </label>
 
         <label id="campo-salvar" class="chk">
           <input id="salvar" type="checkbox" />
-          Salvar a chave com segurança (keychain do sistema)
+          <span data-i18n="salvar_label">Salvar a chave com segurança (keychain do sistema)</span>
         </label>
 
         <div id="bloco-salva" class="oculto linha">
-          <span class="op">✓ chave salva para este provedor</span>
-          <button id="remover" type="button">Remover</button>
+          <span class="op" data-i18n="chave_salva">✓ chave salva para este provedor</span>
+          <button id="remover" type="button" data-i18n="remover">Remover</button>
         </div>
 
         <label>
-          Modelo <span class="op">(opcional)</span>
-          <input id="modelo" type="text" placeholder="padrão do provedor" />
+          <span data-i18n="modelo_label">Modelo (opcional)</span>
+          <input id="modelo" type="text" data-i18n-ph="modelo_ph" placeholder="padrão do provedor" />
         </label>
 
         <label>
-          Arquivo CSV
+          <span data-i18n="csv_label">Arquivo CSV</span>
           <div class="arquivo">
-            <input id="csv" type="text" placeholder="nenhum arquivo escolhido" readonly />
-            <button id="escolher" type="button">Escolher…</button>
+            <input id="csv" type="text" data-i18n-ph="csv_ph" placeholder="nenhum arquivo escolhido" readonly />
+            <button id="escolher" type="button" data-i18n="escolher">Escolher…</button>
           </div>
         </label>
 
-        <button id="gerar" type="button" class="primario">Gerar dashboard</button>
+        <button id="gerar" type="button" class="primario" data-i18n="gerar">Gerar dashboard</button>
         <p id="dica" class="dica"></p>
       </section>
 
@@ -75,10 +82,10 @@
       </section>
 
       <section class="resultado oculto" id="secao-resultado">
-        <h2>Dashboard gerado</h2>
+        <h2 data-i18n="resultado_titulo">Dashboard gerado</h2>
         <p id="texto-final"></p>
         <p id="caminho-salvo" class="op"></p>
-        <button id="abrir" type="button" class="primario">Abrir no navegador</button>
+        <button id="abrir" type="button" class="primario" data-i18n="abrir">Abrir no navegador</button>
       </section>
     </main>
 

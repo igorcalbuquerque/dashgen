@@ -8,6 +8,7 @@ use dashgen_core::agente;
 use dashgen_core::erro::Erro;
 use dashgen_core::ferramentas::Contexto;
 use dashgen_core::provedores::Provedor;
+use dashgen_core::tipos::Idioma;
 
 const CSV_PADRAO: &str = "vendas.csv";
 
@@ -32,6 +33,7 @@ OPCIONAL:
     DASHGEN_PROVEDOR=anthropic|openai|gemini   força um provedor
                                                (necessário se houver +de 1 chave)
     DASHGEN_MODELO=<id>                         sobrescreve o modelo padrão
+    DASHGEN_IDIOMA=pt-br|en                     idioma do dashboard gerado (default pt-br)
 
 EXEMPLOS:
     export ANTHROPIC_API_KEY=sk-ant-...
@@ -75,9 +77,12 @@ async fn executar() -> Result<(), Erro> {
         provedor.auth()
     );
 
+    // Idioma do conteúdo gerado: DASHGEN_IDIOMA (pt-br | en), default pt-br.
+    let idioma = Idioma::de_codigo(&std::env::var("DASHGEN_IDIOMA").unwrap_or_default());
+
     // CLI grava o dashboard no diretório atual e reporta progresso via stderr.
     let contexto = Contexto::novo(".");
-    let resultado = agente::rodar(&provedor, &caminho_csv, &contexto, &mut |linha| {
+    let resultado = agente::rodar(&provedor, &caminho_csv, idioma, &contexto, &mut |linha| {
         eprintln!("{linha}");
     })
     .await?;

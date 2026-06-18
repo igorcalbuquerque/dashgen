@@ -24,9 +24,19 @@ body {
 
 header {
   padding: 20px 24px 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 header h1 { margin: 0; font-size: 22px; }
 header .sub { margin: 2px 0 0; color: var(--suave); font-size: 13px; }
+
+#idioma {
+  width: auto;
+  padding: 6px 8px;
+  font-size: 12px;
+}
 
 main {
   display: grid;
