@@ -1,0 +1,15 @@
+[package]
+name = "dashgen-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Interface de linha de comando do DashGen."
+
+[[bin]]
+name = "dashgen"
+path = "src/main.rs"
+
+[dependencies]
+dashgen-core = { path = "../core" }
+dotenvy = "0.15"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

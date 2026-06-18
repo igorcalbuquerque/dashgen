@@ -1,0 +1,16 @@
+[package]
+name = "dashgen-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Núcleo do DashGen: agente ReAct multi-provedor (Anthropic/OpenAI/Gemini) via raw HTTP."
+
+[lib]
+name = "dashgen_core"
+path = "src/lib.rs"
+
+[dependencies]
+reqwest = { version = "0.12", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -1,0 +1,34 @@
+# --- Rust / Cargo ---
+/target
+**/*.rs.bk
+# Cargo.lock É versionado de propósito (DashGen é uma aplicação/binários).
+
+# --- Tauri (gerado no build) ---
+/gui/gen/
+
+# --- Segredos e ambiente ---
+.env
+.env.*
+!.env.example
+
+# --- Artefato gerado pelo agente ---
+dashboard.html
+
+# --- Claude Code (não vai para o repositório) ---
+.claude/
+
+# --- Sistema operacional ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# --- Editores / IDEs ---
+.idea/
+.vscode/
+.zed/
+*.swp
+*.swo
+*~
+
+# --- Node (caso um dia entre alguma toolchain JS na GUI) ---
+node_modules/

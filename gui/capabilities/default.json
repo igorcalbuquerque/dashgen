@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Permissões da janela principal: eventos do core e diálogo de arquivo.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:default"]
+}

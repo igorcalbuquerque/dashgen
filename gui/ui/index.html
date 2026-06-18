@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DashGen</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>DashGen</h1>
+      <p class="sub">CSV → dashboard HTML, via agente de IA.</p>
+    </header>
+
+    <main>
+      <section class="form">
+        <label>
+          Provedor
+          <select id="provedor">
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Gemini</option>
+          </select>
+        </label>
+
+        <label id="campo-browser" class="oculto chk">
+          <input id="usar-browser" type="checkbox" />
+          Entrar pelo navegador (Anthropic, via <code>ant auth login</code>)
+        </label>
+
+        <div id="bloco-login" class="oculto linha">
+          <button id="login" type="button">Entrar no navegador…</button>
+          <span id="login-status" class="op"></span>
+        </div>
+
+        <label id="campo-chave">
+          Chave de API <span class="op">(em branco = usar a salva / ambiente / .env)</span>
+          <input id="chave" type="password" placeholder="cole a chave, ou deixe em branco" />
+        </label>
+
+        <label id="campo-salvar" class="chk">
+          <input id="salvar" type="checkbox" />
+          Salvar a chave com segurança (keychain do sistema)
+        </label>
+
+        <div id="bloco-salva" class="oculto linha">
+          <span class="op">✓ chave salva para este provedor</span>
+          <button id="remover" type="button">Remover</button>
+        </div>
+
+        <label>
+          Modelo <span class="op">(opcional)</span>
+          <input id="modelo" type="text" placeholder="padrão do provedor" />
+        </label>
+
+        <label>
+          Arquivo CSV
+          <div class="arquivo">
+            <input id="csv" type="text" placeholder="nenhum arquivo escolhido" readonly />
+            <button id="escolher" type="button">Escolher…</button>
+          </div>
+        </label>
+
+        <button id="gerar" type="button" class="primario">Gerar dashboard</button>
+        <p id="dica" class="dica"></p>
+      </section>
+
+      <section id="erro" class="erro oculto"></section>
+
+      <section id="progresso" class="oculto">
+        <div class="barra" role="progressbar" aria-label="Gerando dashboard">
+          <div class="barra-fill"></div>
+        </div>
+        <p id="status" class="op"></p>
+      </section>
+
+      <section class="resultado oculto" id="secao-resultado">
+        <h2>Dashboard gerado</h2>
+        <p id="texto-final"></p>
+        <p id="caminho-salvo" class="op"></p>
+        <button id="abrir" type="button" class="primario">Abrir no navegador</button>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
