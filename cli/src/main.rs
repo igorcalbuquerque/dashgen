@@ -13,10 +13,10 @@ use dashgen_core::tipos::Idioma;
 const CSV_PADRAO: &str = "vendas.csv";
 
 const AJUDA: &str = "\
-DashGen — CSV → dashboard HTML interativo, via agente de IA.
+DashGen — CSV/planilha → dashboard HTML interativo, via agente de IA.
 
 USO:
-    dashgen [CSV]            # default: vendas.csv
+    dashgen [ARQUIVO]        # CSV ou planilha .xls/.xlsx/.ods; default: vendas.csv
     dashgen --help
 
 PROVEDOR (defina UMA chave; o provedor é auto-detectado):

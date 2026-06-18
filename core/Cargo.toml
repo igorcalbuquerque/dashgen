@@ -10,6 +10,7 @@ name = "dashgen_core"
 path = "src/lib.rs"
 
 [dependencies]
+calamine = { version = "0.35.0", features = ["dates"] }
 reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

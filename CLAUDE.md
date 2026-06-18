@@ -53,8 +53,10 @@ Workspace Cargo com três crates; **toda a lógica vive em `core`**, e CLI/GUI s
     string JSON), `gemini.rs` (`:generateContent`, `functionCall`/`functionResponse`,
     casamento por nome). `mod.rs` tem o enum `Provedor` (dispatch em runtime) + helpers HTTP/erro
     compartilhados.
-  - `ferramentas.rs` — as duas tools e o parsing de CSV com a `std`. `Contexto { dir_saida }`
-    define onde o dashboard é gravado.
+  - `ferramentas.rs` — as duas tools (`analisar_dados`, `salvar_dashboard`). `analisar_dados`
+    lê CSV (parse só com a `std`) **ou** planilha Excel/ODS (`.xls`/`.xlsx`/…, via `calamine`);
+    os dois caminhos produzem a mesma tabela neutra `(nomes, colunas)` e daí a análise é única
+    (`montar_metadados`). `Contexto { dir_saida }` define onde o dashboard é gravado.
   - `erro.rs` — enum `Erro` próprio (Display + std::error::Error à mão; **sem anyhow/thiserror**).
 - **`cli/`** (bin `dashgen`): lê env/`.env`, monta `Provedor::da_env()`, grava no diretório atual.
 - **`gui/`** (bin `dashgen-gui`): app **Tauri v2**, frontend **estático** (sem Node/bundler).
@@ -66,12 +68,17 @@ e as ferramentas não mudam. **Trocar de interface** = nova camada fina sobre `c
 
 ### Como o agente decide os gráficos (importante)
 
-`analisar_csv` devolve **agregações reais e prontas para plotar** (`top_categorias`,
-`histograma`, `series_temporais`, min/max/média). O system prompt (`agente.rs::SYSTEM_PROMPT`)
+`analisar_dados` devolve **agregações reais e prontas para plotar** (`top_categorias`,
+`histograma`, `series_temporais`, min/max/média) **+ `cabecalho` e `amostra`** (as primeiras
+linhas de dados reais) para o agente distinguir cabeçalho de dados e ancorar os insights —
+a amostra é para ENTENDER, não para plotar. Antes disso, `montar_metadados` chama
+`limpar_tabela` (descarta colunas sem nome ou vazias) e a leitura de planilha pula linhas
+em branco antes do cabeçalho — robustez contra o "padding" de `.xls`/`.xlsx` reais.
+O system prompt (`agente.rs::SYSTEM_PROMPT`)
 exige usar **somente** esses números — **nunca inventar dados** — e **um gráfico por relação**
 (sem duplicar), além de uma seção de Insights. Regressões de qualidade do dashboard (dados
 inventados, gráficos duplicados, "sem sentido") quase sempre se resolvem **fortalecendo o
-analisar_csv (mais agregações reais) e/ou o prompt**, não mexendo na renderização.
+analisar_dados (mais agregações reais) e/ou o prompt**, não mexendo na renderização.
 
 O parsing de CSV é tolerante a **formato financeiro/locale** (`normalizar_numero` aceita `R$`,
 milhar com ponto/espaço, vírgula decimal; `normalizar_data` aceita ISO e `dd/mm/aaaa`). Datas
@@ -79,9 +86,12 @@ são normalizadas para ISO para ordenar/plotar.
 
 ## Restrições do projeto
 
-- **Núcleo (`core`) com dependências mínimas**: `reqwest`, `serde`, `serde_json`, `tokio`.
-  Sem SDK de LLM e sem framework de agente — falar com as APIs por **raw HTTP**. O peso de GUI
-  (Tauri, keyring) fica **isolado no crate `gui`**; não traga essas deps para `core`.
+- **Núcleo (`core`) com dependências mínimas**: `reqwest`, `serde`, `serde_json`, `tokio` +
+  `calamine` (leitura de planilhas `.xls`/`.xlsx`/`.ods`, com feature `dates`). O `calamine`
+  é a única forma limpa de ler o formato binário legado `.xls` — parseá-lo à mão fugiria do
+  "clean code". **Sem SDK de LLM e sem framework de agente** — falar com as APIs por **raw
+  HTTP**. O peso de GUI (Tauri, keyring) fica **isolado no crate `gui`**; não traga essas deps
+  para `core`.
 - **Edition `2024`** (o toolchain rejeita valores como `2026`).
 - Modelos padrão por provedor: Anthropic `claude-sonnet-4-6`, OpenAI `gpt-4o`, Gemini
   `gemini-2.5-flash` (sobrescrevíveis via `DASHGEN_MODELO`).
